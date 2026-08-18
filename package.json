@@ -4,7 +4,7 @@
   "private": true,
   "description": "A wall-of-tabs attention beep for Claude Code sessions, extracted from statusline.",
   "scripts": {
-    "test": "node --test test/"
+    "test": "node --test"
   },
   "engines": {
     "node": ">=18"
