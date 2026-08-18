@@ -143,16 +143,14 @@ test('a subagent Stop does not beep — it is not the user\'s turn ending', asyn
   await silent(log);
 });
 
-test('beeping is off by default and when disabled', async () => {
-  for (const beep of [null, { enabled: false }]) {
-    const { home, log } = freshHome(beep);
-    assertClean(await runBeep(home, { session_id: 's1', hook_event_name: 'Stop' }));
-    await silent(log);
-  }
+test('beeping is on by default', async () => {
+  const { home, log } = freshHome({});
+  assertClean(await runBeep(home, { session_id: 's1', hook_event_name: 'Stop' }));
+  assert.deepStrictEqual(await beeps(log, 1), ['Stop']);
 });
 
-test('with no config file at all nothing sounds', async () => {
-  const { home, log } = freshHome();
+test('beeping can be explicitly disabled', async () => {
+  const { home, log } = freshHome({ enabled: false });
   assertClean(await runBeep(home, { session_id: 's1', hook_event_name: 'Stop' }));
   await silent(log);
 });

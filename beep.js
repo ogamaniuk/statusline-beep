@@ -14,7 +14,7 @@
 //
 // Configuration is the `beep` block of statusline's config.json, read fresh on
 // every event so a toggle applies immediately. With no config file present the
-// defaults below apply and nothing sounds.
+// defaults below apply, including beeping being enabled.
 
 // The statusline classifier spawns `claude` with this set; without the guard
 // the watcher's own classifier calls would beep at you.
@@ -26,7 +26,7 @@ const os = require('os');
 const { spawn } = require('child_process');
 
 const DEFAULTS = {
-  enabled: false,
+  enabled: true,
   on_stop: true,
   on_notification: true,
   notification_filter: null,
@@ -93,11 +93,20 @@ function inQuietHours(window, now) {
 }
 
 function readConfig() {
+  let text;
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(HOME, 'config.json'), 'utf8').replace(/^\uFEFF/, ''));
+    text = fs.readFileSync(path.join(HOME, 'config.json'), 'utf8');
+  } catch (e) {
+    // A missing file means there are no overrides. Other read failures are
+    // ambiguous, so fail closed instead of sounding unexpectedly.
+    return e && e.code === 'ENOENT' ? DEFAULTS : { ...DEFAULTS, enabled: false };
+  }
+  try {
+    const raw = JSON.parse(text.replace(/^\uFEFF/, ''));
     if (raw && typeof raw.beep === 'object' && raw.beep) return { ...DEFAULTS, ...raw.beep };
   } catch (e) {
-    /* missing or corrupt config — stay silent rather than guess */
+    /* corrupt config — stay silent rather than guess */
+    return { ...DEFAULTS, enabled: false };
   }
   return DEFAULTS;
 }

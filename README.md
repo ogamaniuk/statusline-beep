@@ -24,13 +24,14 @@ claude --plugin-dir .
 
 ## Configuration
 
-Off by default. Settings live in the `beep` block of statusline's
+On by default. Settings live in the `beep` block of statusline's
 `~/.statusline/config.json` (override the directory with `STATUSLINE_HOME`),
-read fresh on every event so a change applies immediately — no restart.
+read fresh on every event so a change applies immediately — no restart. Set
+`beep.enabled` to `false` to turn it off.
 
 | Key | Default | Meaning |
 |---|---|---|
-| `enabled` | `false` | Master switch |
+| `enabled` | `true` | Master switch |
 | `on_stop` | `true` | Sound when a response finishes |
 | `on_notification` | `true` | Sound on permission prompts and the idle nudge |
 | `notification_filter` | `null` | Regex over the notification message — `"permission"` drops the 60s idle nudge |
@@ -52,8 +53,8 @@ before exiting). It moved to its own repo so it can be installed and versioned
 independently of statusline: it depends on nothing from that repo and nothing
 from statusline depends on it — the only relationship is that both read
 `~/.statusline/config.json`'s `beep` block, and statusline owns that schema
-since that is where it is configured. Anyone who wants the beep without the
-watcher can install this and set `beep.enabled` in that same file by hand.
+since that is where it is configured. The plugin also works without the watcher
+or a config file; configuration is only needed to override its defaults.
 
 ## Windows note
 
