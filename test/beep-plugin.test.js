@@ -10,6 +10,8 @@ const { spawn } = require('child_process');
 
 const { test } = require('node:test');
 const assert = require('node:assert');
+const { patternCount, windowsTone, PERMISSION_GAP_MS } = require('../tones');
+const HOOKS = require('../hooks/hooks.json');
 
 const TESTROOT = fs.mkdtempSync(path.join(os.tmpdir(), 'statusline-beep-'));
 const BEEP = path.join(__dirname, '..', 'beep.js');
@@ -132,9 +134,33 @@ test('a Notification event beeps with its own trigger name', async () => {
   assertClean(await runBeep(home, {
     session_id: 's1',
     hook_event_name: 'Notification',
+    notification_type: 'permission_prompt',
     message: 'Claude needs your permission to use Bash',
   }));
   assert.deepStrictEqual(await beeps(log, 1), ['Notification']);
+});
+
+test('only permission notifications beep', async () => {
+  for (const notification_type of ['idle_prompt', 'auth_success', 'elicitation_dialog']) {
+    const { home, log } = freshHome({ enabled: true });
+    assertClean(await runBeep(home, {
+      session_id: 's1', hook_event_name: 'Notification', notification_type, message: 'Attention',
+    }));
+    await silent(log);
+  }
+});
+
+test('the hook manifest filters permission notifications before spawning Node', () => {
+  assert.strictEqual(HOOKS.hooks.Notification[0].matcher, 'permission_prompt');
+});
+
+test('permission tones have two notes with an audible gap', () => {
+  assert.strictEqual(patternCount('Stop'), 1);
+  assert.strictEqual(patternCount('Notification'), 2);
+  assert.strictEqual(windowsTone('Stop', 659), '[console]::beep(659,150)');
+  const permission = windowsTone('Notification', 659);
+  assert.strictEqual((permission.match(/\[console\]::beep/g) || []).length, 2);
+  assert.match(permission, new RegExp(`Start-Sleep -Milliseconds ${PERMISSION_GAP_MS}`));
 });
 
 test('a subagent Stop does not beep — it is not the user\'s turn ending', async () => {
@@ -149,6 +175,14 @@ test('beeping is on by default', async () => {
   assert.deepStrictEqual(await beeps(log, 1), ['Stop']);
 });
 
+test('debouncing is off by default, so concurrent sessions are not randomly swallowed', async () => {
+  const { home, log } = freshHome({});
+  assertClean(await runBeep(home, { session_id: 'a', hook_event_name: 'Stop' }));
+  assertClean(await runBeep(home, { session_id: 'b', hook_event_name: 'Stop' }));
+  assert.deepStrictEqual(await beeps(log, 2), ['Stop', 'Stop']);
+  assert.ok(!fs.existsSync(path.join(home, '.last-beep')), 'no debounce marker is needed when disabled');
+});
+
 test('beeping can be explicitly disabled', async () => {
   const { home, log } = freshHome({ enabled: false });
   assertClean(await runBeep(home, { session_id: 's1', hook_event_name: 'Stop' }));
@@ -158,11 +192,15 @@ test('beeping can be explicitly disabled', async () => {
 test('on_stop and on_notification gate their own trigger', async () => {
   const a = freshHome({ enabled: true, on_stop: false });
   assertClean(await runBeep(a.home, { session_id: 's', hook_event_name: 'Stop' }));
-  assertClean(await runBeep(a.home, { session_id: 's', hook_event_name: 'Notification' }));
+  assertClean(await runBeep(a.home, {
+    session_id: 's', hook_event_name: 'Notification', notification_type: 'permission_prompt',
+  }));
   assert.deepStrictEqual(await beeps(a.log, 1), ['Notification'], 'only the notification sounds');
 
   const b = freshHome({ enabled: true, on_notification: false, min_interval_ms: 0 });
-  assertClean(await runBeep(b.home, { session_id: 's', hook_event_name: 'Notification' }));
+  assertClean(await runBeep(b.home, {
+    session_id: 's', hook_event_name: 'Notification', notification_type: 'permission_prompt',
+  }));
   assertClean(await runBeep(b.home, { session_id: 's', hook_event_name: 'Stop' }));
   assert.deepStrictEqual(await beeps(b.log, 1), ['Stop'], 'only the stop sounds');
 });
@@ -170,11 +208,13 @@ test('on_stop and on_notification gate their own trigger', async () => {
 test('notification_filter narrows to permission prompts', async () => {
   const { home, log } = freshHome({ enabled: true, notification_filter: 'permission', min_interval_ms: 0 });
   assertClean(await runBeep(home, {
-    session_id: 's', hook_event_name: 'Notification', message: 'Claude is waiting for your input',
+    session_id: 's', hook_event_name: 'Notification', notification_type: 'permission_prompt',
+    message: 'Approval is needed',
   }));
   await silent(log);
   assertClean(await runBeep(home, {
-    session_id: 's', hook_event_name: 'Notification', message: 'Claude needs your permission to use Bash',
+    session_id: 's', hook_event_name: 'Notification', notification_type: 'permission_prompt',
+    message: 'Claude needs your permission to use Bash',
   }));
   assert.deepStrictEqual(await beeps(log, 1), ['Notification']);
 });
@@ -226,7 +266,7 @@ test('each project gets its own note, and a subdirectory keeps the repo\'s', asy
   fs.mkdirSync(nested, { recursive: true });
 
   const freqFor = async (cwd) => {
-    const { home, log } = freshHome({ enabled: true, min_interval_ms: 0 }, FREQ_JS);
+    const { home, log } = freshHome({ enabled: true, min_interval_ms: 0, project_pitch: true }, FREQ_JS);
     await runBeep(home, { session_id: 's', hook_event_name: 'Stop', cwd });
     return (await beeps(log, 1))[0];
   };
@@ -251,16 +291,16 @@ test('the same project sounds the same on every run', async () => {
   const repo = fakeRepo('stable');
   const runs = [];
   for (let i = 0; i < 2; i++) {
-    const { home, log } = freshHome({ enabled: true, min_interval_ms: 0 }, FREQ_JS);
+    const { home, log } = freshHome({ enabled: true, min_interval_ms: 0, project_pitch: true }, FREQ_JS);
     await runBeep(home, { session_id: `s${i}`, hook_event_name: 'Stop', cwd: repo });
     runs.push((await beeps(log, 1))[0]);
   }
   assert.strictEqual(runs[0], runs[1], 'the hash is stable, so you can learn the note');
 });
 
-test('project_pitch off returns every project to one note', async () => {
+test('project pitch is opt-in; the default returns every project to one note', async () => {
   const freqFor = async (cwd) => {
-    const { home, log } = freshHome({ enabled: true, min_interval_ms: 0, project_pitch: false }, FREQ_JS);
+    const { home, log } = freshHome({ enabled: true }, FREQ_JS);
     await runBeep(home, { session_id: 's', hook_event_name: 'Stop', cwd });
     return (await beeps(log, 1))[0];
   };
@@ -283,7 +323,9 @@ test('a quiet-hours window that wraps midnight is honoured', async () => {
   // Starts an hour ago and ends an hour from now, but written so it spans
   // midnight whenever the test runs near it.
   const wrapping = freshHome({ enabled: true, quiet_hours: clockWindow(-60, 60) });
-  assertClean(await runBeep(wrapping.home, { session_id: 's', hook_event_name: 'Notification' }));
+  assertClean(await runBeep(wrapping.home, {
+    session_id: 's', hook_event_name: 'Notification', notification_type: 'permission_prompt',
+  }));
   await silent(wrapping.log);
 });
 

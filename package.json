@@ -1,8 +1,8 @@
 {
   "name": "statusline-beep",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "private": true,
-  "description": "A wall-of-tabs attention beep for Claude Code sessions, extracted from statusline.",
+  "description": "Predictable attention tones for Claude Code responses and permission prompts.",
   "scripts": {
     "test": "node --test"
   },

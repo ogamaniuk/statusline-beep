@@ -8,7 +8,7 @@
   "plugins": [
     {
       "name": "statusline-beep",
-      "description": "Plays a short tone when a Claude Code session finishes a response or asks for a permission. Pitch identifies the project, pattern says whether it is done or blocked.",
+      "description": "Plays predictable attention tones when a Claude Code response finishes or asks for permission: one beep means ready, two means permission required.",
       "author": {
         "name": "Botmakers"
       },

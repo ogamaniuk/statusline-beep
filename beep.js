@@ -24,15 +24,16 @@ const fs = require('fs');
 const path = require('path');
 const os = require('os');
 const { spawn } = require('child_process');
+const { patternCount, windowsTone, PERMISSION_GAP_MS } = require('./tones');
 
 const DEFAULTS = {
   enabled: true,
   on_stop: true,
   on_notification: true,
   notification_filter: null,
-  min_interval_ms: 1500,
+  min_interval_ms: 0,
   quiet_hours: null,
-  project_pitch: true,
+  project_pitch: false,
   command: null,
 };
 
@@ -149,15 +150,25 @@ function spawnBeep(cfg, event, freq) {
     );
     // Pitch says which project, pattern says what it wants: one note when the
     // response is ready, two an octave down when it is blocked on you.
-    const low = Math.round(freq / 2);
-    const tone = event === 'Notification'
-      ? `[console]::beep(${low},120);[console]::beep(${low},120)`
-      : `[console]::beep(${freq},150)`;
+    const tone = windowsTone(event, freq);
     child = spawn(ps, ['-NoProfile', '-NonInteractive', '-Command', tone], opts);
   } else if (process.platform === 'darwin') {
-    child = spawn('afplay', ['/System/Library/Sounds/Ping.aiff'], opts);
+    const player = '/usr/bin/afplay';
+    const sound = '/System/Library/Sounds/Ping.aiff';
+    child = patternCount(event) === 1
+      ? spawn(player, [sound], opts)
+      : spawn('/bin/sh', [
+        '-c', '"$1" "$2"; sleep "$3"; "$1" "$2"',
+        'statusline-beep', player, sound, String(PERMISSION_GAP_MS / 1000),
+      ], opts);
   } else {
+    // Terminal bells do not support pitch, but preserving the one-vs-two pattern
+    // still makes the event type predictable on Linux and other Unix systems.
     fs.writeFileSync('/dev/tty', '\x07'); // no tty in this session — throws, caller swallows
+    if (patternCount(event) === 2) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, PERMISSION_GAP_MS);
+      fs.writeFileSync('/dev/tty', '\x07');
+    }
     return null;
   }
   child.on('error', () => {}); // a missing player must not raise
@@ -175,6 +186,9 @@ function decide(parsed) {
   if (event === 'Stop' && !cfg.on_stop) return null;
   if (event === 'Notification') {
     if (!cfg.on_notification) return null;
+    // Notification hooks can fire for idle, auth and MCP elicitation events too.
+    // This plugin promises a sound only when an actual permission prompt opens.
+    if (parsed.notification_type && parsed.notification_type !== 'permission_prompt') return null;
     if (cfg.notification_filter) {
       if (!new RegExp(cfg.notification_filter, 'i').test(String(parsed.message || ''))) return null;
     }
@@ -186,19 +200,19 @@ function decide(parsed) {
 
   // Debounce across every tab on the machine: several sessions finishing at
   // once should sound once. Races here cost at most an extra beep.
-  const marker = markerPath();
   const interval = Number(cfg.min_interval_ms);
   if (Number.isFinite(interval) && interval > 0) {
+    const marker = markerPath();
     try {
       if (Date.now() - fs.statSync(marker).mtimeMs < interval) return null;
     } catch (e) {
       /* no marker yet — first beep */
     }
-  }
-  try {
-    fs.writeFileSync(marker, '');
-  } catch (e) {
-    /* unwritable marker only costs the debounce */
+    try {
+      fs.writeFileSync(marker, '');
+    } catch (e) {
+      /* unwritable marker only costs the debounce */
+    }
   }
   const freq = cfg.project_pitch ? pitchFor(projectKey(parsed.cwd)) : SCALE[0];
   return spawnBeep(cfg, event, freq);
