@@ -11,22 +11,52 @@ which tab, not an identifier. A subdirectory sounds like its repo.
 
 ## Install
 
-```
+Requirements:
+
+- Claude Code with plugin support. If `/plugin` is not recognized, update
+  Claude Code first.
+- Node.js 18 or newer available as `node` on your `PATH` (`node --version`).
+
+Run these commands **inside an interactive Claude Code session**, not in your
+terminal:
+
+```text
 /plugin marketplace add ogamaniuk/statusline-beep
-/plugin install statusline-beep@ogamaniuk
+/plugin install statusline-beep@statusline-beep
+/reload-plugins
 ```
 
-For local development, point Claude Code at the directory directly:
+The first command adds this repository's plugin catalog; the second installs
+`statusline-beep` from that catalog at user scope. The final command activates
+the new hooks without restarting Claude Code.
 
-```
+To verify the installation, run `/plugin`, open **Installed**, and confirm that
+`statusline-beep` is enabled with no load errors. Then send Claude a short
+prompt: a tone should play when the response finishes.
+
+For local development, clone this repository and point Claude Code at the
+directory directly from your terminal:
+
+```sh
 claude --plugin-dir .
 ```
 
+### Installation troubleshooting
+
+- **`/plugin` is not recognized:** update Claude Code, restart it, and retry.
+- **The marketplace was added but the plugin is not found:** run
+  `/plugin marketplace update statusline-beep`, then retry the install command.
+- **The plugin is installed but does not beep:** run `node --version`, check the
+  **Errors** tab under `/plugin`, and confirm the plugin is enabled. On Linux,
+  the terminal bell must also be enabled in your terminal emulator.
+- **You changed or updated the plugin during a session:** run `/reload-plugins`.
+
 ## Configuration
 
-On by default. Settings live in the `beep` block of statusline's
-`~/.statusline/config.json` (override the directory with `STATUSLINE_HOME`),
-read fresh on every event so a change applies immediately — no restart. Set
+On by default; no configuration file is required. Optional settings live in the
+`beep` block of `~/.statusline/config.json` (`%USERPROFILE%\.statusline\config.json`
+on Windows). Override the directory with `STATUSLINE_HOME`. The file is read
+fresh on every event, so a change applies immediately — no restart. Set
 `beep.enabled` to `false` to turn it off.
 
 | Key | Default | Meaning |

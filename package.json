@@ -1,6 +1,6 @@
 {
   "name": "statusline-beep",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "A wall-of-tabs attention beep for Claude Code sessions, extracted from statusline.",
   "scripts": {
