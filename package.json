@@ -1,0 +1,12 @@
+{
+  "name": "statusline-beep",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A wall-of-tabs attention beep for Claude Code sessions, extracted from statusline.",
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
